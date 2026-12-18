@@ -107,6 +107,34 @@ jobs:
         echo "✅ SSH connection verified"
         echo "::endgroup::"
 
+    - name: 🔭 Prepare OpenTelemetry agent
+      # Tracing is opt-in: set the repository variable OTEL_EXPORTER_OTLP_ENDPOINT (see README).
+      # Runs before the bot is stopped, so a bad download or checksum leaves it running.
+      if: ${{ vars.OTEL_EXPORTER_OTLP_ENDPOINT != '' }}
+      env:
+        OTEL_ENDPOINT: ${{ vars.OTEL_EXPORTER_OTLP_ENDPOINT }}
+        # To upgrade, change the version and the checksum together
+        OTEL_AGENT_VERSION: 2.34.0
+        OTEL_AGENT_SHA256: da44154cea128257779c8a782b9651fd7c0c6aa177cd3810f9a867ac8509555d
+      run: |
+        echo "::group::Preparing OpenTelemetry agent"
+        # The endpoint ends up in a remote shell command, so accept plain URLs only
+        if [[ ! "$OTEL_ENDPOINT" =~ ^https?://[A-Za-z0-9._:/-]+$ ]]; then
+          echo "❌ OTEL_EXPORTER_OTLP_ENDPOINT must be a plain http(s) URL"
+          exit 1
+        fi
+        
+        curl -fsSL --retry 3 --retry-all-errors --connect-timeout 10 --max-time 120 -o opentelemetry-javaagent.jar \
+          "https://github.com/open-telemetry/opentelemetry-java-instrumentation/releases/download/v${OTEL_AGENT_VERSION}/opentelemetry-javaagent.jar"
+        echo "$OTEL_AGENT_SHA256  opentelemetry-javaagent.jar" | sha256sum -c -
+        
+        # Copy under a temporary name, then rename: the running JVM may have the old file open
+        ssh pi "mkdir -p ~/fitz-bot"
+        scp -F ~/.ssh/config -i ~/.ssh/pi_key opentelemetry-javaagent.jar pi:~/fitz-bot/opentelemetry-javaagent.jar.new
+        ssh pi "mv -f ~/fitz-bot/opentelemetry-javaagent.jar.new ~/fitz-bot/opentelemetry-javaagent.jar"
+        echo "✅ Agent v$OTEL_AGENT_VERSION verified and copied"
+        echo "::endgroup::"
+
     - name: 🛑 Stop existing application
       run: |
         echo "::group::Stopping existing application"
@@ -211,12 +239,32 @@ jobs:
         echo "::endgroup::"
 
     - name: 🚀 Start application
+      env:
+        OTEL_ENDPOINT: ${{ vars.OTEL_EXPORTER_OTLP_ENDPOINT }}
       run: |
         echo "::group::Launching application"
+        JAVA_CMD="java"
+        if [ -n "$OTEL_ENDPOINT" ]; then
+          echo "🔭 Tracing enabled"
+          OTEL_VARS=(
+            OTEL_SERVICE_NAME=fitz-bot
+            OTEL_EXPORTER_OTLP_ENDPOINT="$OTEL_ENDPOINT"
+            OTEL_METRICS_EXPORTER=none
+            OTEL_LOGS_EXPORTER=none
+            OTEL_INSTRUMENTATION_HTTP_SERVER_CAPTURE_RESPONSE_HEADERS=X-Correlation-ID
+            # Keep these two: the agent would otherwise store the command line below (all the
+            # secrets) on every trace, and Discord interaction tokens from JDA's request URLs
+            OTEL_RESOURCE_DISABLED_KEYS=process.command_args,process.command_line
+            OTEL_INSTRUMENTATION_OKHTTP_ENABLED=false
+            # Spring gRPC's health check runs every 5 seconds and would bury the real requests
+            OTEL_INSTRUMENTATION_SPRING_SCHEDULING_ENABLED=false
+          )
+          JAVA_CMD="env ${OTEL_VARS[*]} java -javaagent:opentelemetry-javaagent.jar"
+        fi
         ssh pi "
           cd ~/fitz-bot
           echo 'Starting Fitz-Bot with command-line property overrides...'
-          nohup java -jar current.jar \
+          nohup $JAVA_CMD -jar current.jar \
             --discord.bot.token='${{ secrets.DISCORD_BOT_TOKEN }}' \
             --joenet.host='${{ secrets.JOENET_HOST }}' \
             --joenet.radarr.port='${{ secrets.JOENET_RADARR_PORT }}' \
