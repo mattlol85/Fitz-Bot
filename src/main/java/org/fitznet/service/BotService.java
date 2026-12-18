@@ -6,6 +6,7 @@ import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.OnlineStatus;
 import net.dv8tion.jda.api.entities.Activity;
+import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import org.fitznet.commands.ConfigCommands;
 import org.fitznet.commands.JoenetCommands;
 import org.fitznet.commands.WhitelistCommands;
@@ -15,6 +16,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ApplicationContext;
 import org.springframework.stereotype.Service;
+
+import java.util.Arrays;
+import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Service for managing Discord bot lifecycle operations.
@@ -50,6 +55,16 @@ public class BotService {
     private JDA jda;
 
     /**
+     * Every slash command the bot offers. Discord replaces a guild's whole list on each update,
+     * so all registration paths must use this list: a command missing from it disappears.
+     */
+    private static List<SlashCommandData> allCommands() {
+        return Stream.of(ConfigCommands.getCommands(), JoenetCommands.getCommands(), WhitelistCommands.getCommands())
+                .flatMap(Arrays::stream)
+                .toList();
+    }
+
+    /**
      * Starts the Discord bot with full initialization.
      *
      * @return startup result message
@@ -81,10 +96,7 @@ public class BotService {
                 log.warn("No guilds found after startup - guild cache may not be ready yet");
             }
 
-            // Combine commands from both handlers
-            var allCommands = new java.util.ArrayList<>(java.util.Arrays.asList(ConfigCommands.getCommands()));
-            allCommands.addAll(java.util.Arrays.asList(JoenetCommands.getCommands()));
-            allCommands.addAll(java.util.Arrays.asList(WhitelistCommands.getCommands()));
+            var allCommands = allCommands();
 
             for (var guild : jda.getGuilds()) {
                 guild.updateCommands()
@@ -158,9 +170,7 @@ public class BotService {
             return "Bot is not running!";
         }
 
-        // Combine commands from both handlers
-        var allCommands = new java.util.ArrayList<>(java.util.Arrays.asList(ConfigCommands.getCommands()));
-        allCommands.addAll(java.util.Arrays.asList(JoenetCommands.getCommands()));
+        var allCommands = allCommands();
 
         int guildCount = 0;
         for (var guild : jda.getGuilds()) {
@@ -188,10 +198,7 @@ public class BotService {
         }
 
         try {
-            // Combine commands from both handlers
-            var allCommands = new java.util.ArrayList<>(java.util.Arrays.asList(ConfigCommands.getCommands()));
-            allCommands.addAll(java.util.Arrays.asList(joenetCommands.getCommands()));
-            allCommands.addAll(java.util.Arrays.asList(WhitelistCommands.getCommands()));
+            var allCommands = allCommands();
 
             var guild = jda.getGuildById(guildId);
             if (guild == null) {
