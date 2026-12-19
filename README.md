@@ -205,6 +205,17 @@ rcon.password=<strong-secret>
 - `white-list` + `online-mode` keep anonymous/cracked crawler clients out.
 - `enable-rcon` + `rcon.password` let Fitz-Bot manage the whitelist remotely.
 
+### Request Tracing (optional)
+The deploy workflow can attach the [OpenTelemetry Java agent](https://opentelemetry.io/docs/zero-code/java/agent/), which sends HTTP, gRPC and Radarr/Sonarr request spans to Grafana Tempo. It is off by default.
+
+- **Turn it on**: set the GitHub Actions repository variable `OTEL_EXPORTER_OTLP_ENDPOINT` to an OTLP/HTTP URL the Raspberry Pi can reach (e.g. `http://tempo-host:4318`), then redeploy.
+- **Turn it off**: delete the variable and redeploy.
+- The agent needs about 100 MB more memory.
+- Log lines start with `[trace_id] [correlationId]`. `trace_id` is empty when tracing is off.
+- Slash commands don't get a trace of their own. Their Radarr/Sonarr calls show up as separate traces.
+
+The deploy passes secrets as command-line arguments, and the agent records the command line by default. If you attach the agent any other way, copy all the `OTEL_*` settings from `Deployment.yml`, or those secrets end up in Tempo.
+
 ### As Of Date Tracking
 The bot automatically tracks when voice channel monitoring begins for each server:
 - **Automatic Initialization**: Tracking date is set when the first user joins a voice channel
