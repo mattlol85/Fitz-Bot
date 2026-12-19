@@ -21,6 +21,11 @@ jobs:
   deploy:
     name: 🚀 Deploy to Raspberry Pi
     runs-on: ubuntu-latest
+    env:
+      # Finds the bot's JVM for pgrep/pkill -f. It must start with the java binary: the shell
+      # that SSH opens on the Pi has the whole script in its own command line, so a plain
+      # 'current.jar' also matches that shell (pkill kills it, pgrep always succeeds).
+      BOT_PATTERN: '^([^ ]*/)?java .*-jar ([^ ]*/)?current\.jar'
 
     steps:
     - name: 📥 Checkout code
@@ -149,17 +154,14 @@ jobs:
             echo 'ℹ️  fitz-bot service not running'
           fi
           
-          # Kill the running bot JVM. Match 'current.jar' to stay consistent with how
-          # the app is started ('java -jar current.jar') and health-checked. The old
-          # 'fitz.*jar' pattern never matched the running cmdline, so stale processes
-          # survived deploys and had to be killed by hand.
-          if pgrep -f 'current.jar' > /dev/null 2>&1; then
+          # Kill the running bot JVM (see BOT_PATTERN at the top of this job)
+          if pgrep -f '$BOT_PATTERN' > /dev/null 2>&1; then
             echo 'Stopping existing bot process (SIGTERM)...'
-            pkill -f 'current.jar' 2>/dev/null || true
+            pkill -f '$BOT_PATTERN' 2>/dev/null || true
             sleep 5
-            if pgrep -f 'current.jar' > /dev/null 2>&1; then
+            if pgrep -f '$BOT_PATTERN' > /dev/null 2>&1; then
               echo 'Still alive after grace period, sending SIGKILL...'
-              pkill -9 -f 'current.jar' 2>/dev/null || true
+              pkill -9 -f '$BOT_PATTERN' 2>/dev/null || true
               sleep 1
             fi
             echo '✅ Stopped existing processes'
@@ -276,7 +278,7 @@ jobs:
             --spring.config.additional-location=classpath:/,file:config/application.properties \
             > logs/fitz-bot.log 2>&1 &
           APP_PID=$!; echo "Started with PID: $APP_PID"; sleep 6;
-          if pgrep -f 'current.jar' > /dev/null; then echo '✅ Fitz-Bot is running'; else echo '❌ Startup failed'; tail -20 logs/fitz-bot.log || true; exit 1; fi
+          if pgrep -f '$BOT_PATTERN' > /dev/null; then echo '✅ Fitz-Bot is running'; else echo '❌ Startup failed'; tail -20 logs/fitz-bot.log || true; exit 1; fi
         "
         echo "✅ Launch step complete"
         echo "::endgroup::"
@@ -288,7 +290,7 @@ jobs:
         ssh pi "
           cd ~/fitz-bot
           echo '=== Process Status ==='
-          if pgrep -f 'current.jar' > /dev/null; then echo '✅ Process running (PID:' $(pgrep -f 'current.jar') ')'; else echo '❌ Process not running'; exit 1; fi
+          if pgrep -f '$BOT_PATTERN' > /dev/null; then echo '✅ Process running (PID:' \$(pgrep -f '$BOT_PATTERN') ')'; else echo '❌ Process not running'; exit 1; fi
           echo '\n=== Log Tail (last 10) ==='; [ -f logs/fitz-bot.log ] && tail -10 logs/fitz-bot.log || echo 'Log missing'
           echo '\n=== Port Check ==='; netstat -tuln | grep ':8080' >/dev/null && echo '✅ Port 8080 listening' || echo 'ℹ️ Port 8080 not detected yet'
         "
@@ -310,9 +312,9 @@ jobs:
         echo "- Deployments: ~/fitz-bot/deployments/"
         echo "\n### 🔗 Quick Commands"
         echo "\n\n\`\`\`bash"
-        echo "ssh ${{ secrets.PI_USER }}@${{ secrets.PI_HOST }} 'pgrep -f current.jar'"
+        echo "ssh ${{ secrets.PI_USER }}@${{ secrets.PI_HOST }} 'pgrep -f \"$BOT_PATTERN\"'"
         echo "ssh ${{ secrets.PI_USER }}@${{ secrets.PI_HOST }} 'tail -f ~/fitz-bot/logs/fitz-bot.log'"
-        echo "ssh ${{ secrets.PI_USER }}@${{ secrets.PI_HOST }} 'pkill -f current.jar && cd ~/fitz-bot && nohup java -jar current.jar --discord.bot.token=REDACTED > logs/fitz-bot.log 2>&1 &'"
+        echo "ssh ${{ secrets.PI_USER }}@${{ secrets.PI_HOST }} 'pkill -f \"$BOT_PATTERN\"; sleep 5; cd ~/fitz-bot; nohup java -jar current.jar --discord.bot.token=REDACTED > logs/fitz-bot.log 2>&1 &'"
         echo "\`\`\`"
 
     - name: 🧹 Cleanup SSH key
