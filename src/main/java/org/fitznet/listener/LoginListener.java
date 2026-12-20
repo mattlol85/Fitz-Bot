@@ -10,6 +10,7 @@ import net.dv8tion.jda.api.hooks.ListenerAdapter;
 import org.fitznet.data.GuildConfigDatabase;
 import org.fitznet.util.Constants;
 import org.fitznet.util.EmbedUtil;
+import org.fitznet.tracing.DiscordTracing;
 import org.jetbrains.annotations.NotNull;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -166,10 +167,10 @@ public class LoginListener extends ListenerAdapter {
             MessageEmbed embed = EmbedUtil.createMilestoneEmbed(member, milestone, trackingStartDate);
             botChannel.sendMessageEmbeds(embed)
                     .queue(
-                            message -> log.info("Milestone message sent for {} reaching {} joins in guild {} (channel: {})",
-                                    member.getEffectiveName(), milestone, guild.getName(), botChannel.getName()),
-                            error -> log.error("Failed to send milestone message for {} at {} joins in guild {}",
-                                    member.getEffectiveName(), milestone, guild.getName(), error)
+                            DiscordTracing.wrap(message -> log.info("Milestone message sent for {} reaching {} joins in guild {} (channel: {})",
+                                    member.getEffectiveName(), milestone, guild.getName(), botChannel.getName())),
+                            DiscordTracing.wrap(error -> log.error("Failed to send milestone message for {} at {} joins in guild {}",
+                                    member.getEffectiveName(), milestone, guild.getName(), error))
                     );
         } catch (Exception e) {
             log.error("Error creating milestone embed for {} in guild {}",

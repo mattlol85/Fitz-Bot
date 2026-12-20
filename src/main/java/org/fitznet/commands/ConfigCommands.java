@@ -9,6 +9,7 @@ import net.dv8tion.jda.api.interactions.commands.OptionType;
 import net.dv8tion.jda.api.interactions.commands.build.Commands;
 import net.dv8tion.jda.api.interactions.commands.build.SlashCommandData;
 import org.fitznet.data.GuildConfigDatabase;
+import org.fitznet.tracing.DiscordTracing;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
@@ -385,7 +386,7 @@ public class ConfigCommands extends ListenerAdapter {
 
                 // Try to retrieve user from Discord API
                 event.getJDA().retrieveUserById(userId).queue(
-                        user -> {
+                        DiscordTracing.wrap(user -> {
                             log.debug("Successfully retrieved user: {} for ID {}", user.getName(), userId);
                             synchronized (responseMessage) {
                                 if (!responseSent[0]) {
@@ -406,8 +407,8 @@ public class ConfigCommands extends ListenerAdapter {
                                     }
                                 }
                             }
-                        },
-                        failure -> {
+                        }),
+                        DiscordTracing.wrap(failure -> {
                             log.warn("Failed to retrieve user info for {}: {}", userId, failure.getMessage());
                             synchronized (responseMessage) {
                                 if (!responseSent[0]) {
@@ -422,7 +423,7 @@ public class ConfigCommands extends ListenerAdapter {
                                     }
                                 }
                             }
-                        }
+                        })
                 );
             }
         }
