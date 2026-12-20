@@ -26,11 +26,16 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-grpc-server'
     implementation 'io.grpc:grpc-protobuf'
     implementation 'io.grpc:grpc-stub'
+    // Spans for Discord events (TracingEventManager). The OpenTelemetry Java agent backs this API
+    // at runtime; without the agent it is a no-op. Keep the Boot-managed version at or below the
+    // agent's own (agent 2.34.0 ships API 1.68.0, see OTEL_AGENT_VERSION in Deployment.yml).
+    implementation 'io.opentelemetry:opentelemetry-api'
 
     compileOnly 'org.projectlombok:lombok'
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-grpc-server-test'
     testImplementation 'org.junit.jupiter:junit-jupiter'
+    testImplementation 'io.opentelemetry:opentelemetry-sdk-testing'
     testImplementation 'junit:junit:4.13.2'
     testCompileOnly 'org.projectlombok:lombok'
     testAnnotationProcessor 'org.projectlombok:lombok'

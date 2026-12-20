@@ -212,7 +212,7 @@ The deploy workflow can attach the [OpenTelemetry Java agent](https://openteleme
 - **Turn it off**: delete the variable and redeploy.
 - The agent needs about 100 MB more memory.
 - Log lines start with `[trace_id] [correlationId]`. `trace_id` is empty when tracing is off.
-- Slash commands don't get a trace of their own. Their Radarr/Sonarr calls show up as separate traces.
+- Every slash command, button, select menu, modal and voice channel change gets its own correlation id and its own span, such as `discord /whitelist add` or `discord button joenet:seasons`, and its Radarr/Sonarr calls are child spans. Find one in Tempo with `{ span.correlation.id = "<id from the log line>" }`. The span holds the command name, interaction type, guild id and interaction id, never option values, modal input or interaction tokens.
 
 The deploy passes secrets as command-line arguments, and the agent records the command line by default. If you attach the agent any other way, copy all the `OTEL_*` settings from `Deployment.yml`, or those secrets end up in Tempo.
 

@@ -11,6 +11,7 @@ import org.fitznet.commands.ConfigCommands;
 import org.fitznet.commands.JoenetCommands;
 import org.fitznet.commands.WhitelistCommands;
 import org.fitznet.listener.LoginListener;
+import org.fitznet.tracing.TracingEventManager;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.SpringApplication;
@@ -80,6 +81,8 @@ public class BotService {
             jda = JDABuilder.createDefault(token)
                     .setStatus(OnlineStatus.ONLINE)
                     .setActivity(Activity.watching("The server... at all times"))
+                    // Gives every interaction and voice update its own correlation id and span
+                    .setEventManager(new TracingEventManager())
                     .build().awaitReady();
 
             // Add event listeners
